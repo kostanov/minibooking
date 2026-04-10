@@ -1,16 +1,8 @@
-from backend import Data
+from app import run_app
 
 
-def main():
-    data = Data()
-    try:
-        data.create_tables()
-        print("Tables created successfully!")
-    except Exception as e:
-        print(f"Error creating tables: {e}")
-    finally:
-        data.close()
-
+def main() -> None:
+    run_app()
 
 if __name__ == "__main__":
     main()

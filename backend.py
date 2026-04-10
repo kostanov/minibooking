@@ -7,6 +7,38 @@ from typing import Any
 from models import Booking, Table, User
 from unidb import PostgreSQLDatabase
 
+_TABLE_SCHEMA: dict[str, dict[str, str]] = {
+    "users": {
+        "id": "BIGSERIAL PRIMARY KEY",
+        "first_name": "VARCHAR(100) NOT NULL",
+        "last_name": "VARCHAR(100) NOT NULL",
+        "phone": "VARCHAR(30) NOT NULL UNIQUE",
+        "email": "VARCHAR(255) NOT NULL UNIQUE",
+        "password": "VARCHAR(255) NOT NULL",
+        "role": "VARCHAR(30) NOT NULL",
+        "status": "VARCHAR(30) NOT NULL",
+    },
+    "tables": {
+        "id": "BIGSERIAL PRIMARY KEY",
+        "table_number": "INTEGER NOT NULL UNIQUE",
+        "location": "VARCHAR(30) NOT NULL",
+        "status": "VARCHAR(30) NOT NULL",
+        "capacity": "INTEGER NOT NULL CHECK (capacity > 0)",
+        "has_window_view": "BOOLEAN NOT NULL DEFAULT FALSE",
+    },
+    "bookings": {
+        "id": "BIGSERIAL PRIMARY KEY",
+        "user_id": "BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE",
+        "table_id": "BIGINT NOT NULL REFERENCES tables(id) ON DELETE CASCADE",
+        "booking_date": "DATE NOT NULL",
+        "start_time": "TIME NOT NULL",
+        "end_time": "TIME NOT NULL",
+        "guest_count": "INTEGER NOT NULL CHECK (guest_count > 0)",
+        "created_at": "TIMESTAMP NOT NULL DEFAULT NOW()",
+        "updated_at": "TIMESTAMP NOT NULL DEFAULT NOW()",
+    },
+}
+
 
 class Data:
     """Синглтон-сервис для работы с моделями в PostgreSQL."""
@@ -40,6 +72,7 @@ class Data:
         if hasattr(self, "_initialized") and self._initialized:
             return
         self.db = PostgreSQLDatabase(dsn)
+        self.ensure_schema()
         self._initialized = True
 
     def close(self) -> None:
@@ -55,6 +88,44 @@ class Data:
         self.db.disconnect()
         self._initialized = False
 
+    @staticmethod
+    def _column_definition_for_alter(definition: str) -> str:
+        """
+        Преобразует определение столбца из CREATE TABLE для использования в ADD COLUMN.
+
+        Args:
+            definition: Фрагмент SQL-описания столбца.
+
+        Returns:
+            str: Описание столбца для ALTER TABLE ADD COLUMN.
+        """
+        cleaned = definition.replace(" PRIMARY KEY", " ").replace("PRIMARY KEY", " ")
+        return " ".join(cleaned.split())
+
+    def ensure_schema(self) -> None:
+        """
+        Проверяет наличие таблиц и ожидаемых столбцов; при отсутствии создает или дополняет схему.
+
+        Args:
+            None.
+
+        Returns:
+            None: Метод ничего не возвращает.
+        """
+        for table_name, columns in _TABLE_SCHEMA.items():
+            if not self.db.table_exists(table_name):
+                self.db.create_table(table_name, columns)
+                continue
+
+            existing = {row["column_name"] for row in self.db.get_table_info(table_name)}
+            for col_name, col_def in columns.items():
+                if col_name in existing:
+                    continue
+                alter_def = self._column_definition_for_alter(col_def)
+                query = f'ALTER TABLE {table_name} ADD COLUMN IF NOT EXISTS {col_name} {alter_def}'
+                self.db.execute(query)
+            self.db.commit()
+
     def create_tables(self) -> None:
         """
         Создает таблицы users, tables и bookings, если они не существуют.
@@ -65,44 +136,8 @@ class Data:
         Returns:
             None: Метод ничего не возвращает.
         """
-        self.db.create_table(
-            "users",
-            {
-                "id": "BIGSERIAL PRIMARY KEY",
-                "first_name": "VARCHAR(100) NOT NULL",
-                "last_name": "VARCHAR(100) NOT NULL",
-                "phone": "VARCHAR(30) NOT NULL UNIQUE",
-                "email": "VARCHAR(255) NOT NULL UNIQUE",
-                "password": "VARCHAR(255) NOT NULL",
-                "role": "VARCHAR(30) NOT NULL",
-                "status": "VARCHAR(30) NOT NULL",
-            },
-        )
-        self.db.create_table(
-            "tables",
-            {
-                "id": "BIGSERIAL PRIMARY KEY",
-                "table_number": "INTEGER NOT NULL UNIQUE",
-                "location": "VARCHAR(30) NOT NULL",
-                "status": "VARCHAR(30) NOT NULL",
-                "capacity": "INTEGER NOT NULL CHECK (capacity > 0)",
-                "has_window_view": "BOOLEAN NOT NULL DEFAULT FALSE",
-            },
-        )
-        self.db.create_table(
-            "bookings",
-            {
-                "id": "BIGSERIAL PRIMARY KEY",
-                "user_id": "BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE",
-                "table_id": "BIGINT NOT NULL REFERENCES tables(id) ON DELETE CASCADE",
-                "booking_date": "DATE NOT NULL",
-                "start_time": "TIME NOT NULL",
-                "end_time": "TIME NOT NULL",
-                "guest_count": "INTEGER NOT NULL CHECK (guest_count > 0)",
-                "created_at": "TIMESTAMP NOT NULL DEFAULT NOW()",
-                "updated_at": "TIMESTAMP NOT NULL DEFAULT NOW()",
-            },
-        )
+        for table_name, columns in _TABLE_SCHEMA.items():
+            self.db.create_table(table_name, columns)
 
     def add_user(self, user: User) -> int:
         """
@@ -250,11 +285,13 @@ class Data:
             start_time=booking.start_time,
             end_time=booking.end_time,
         ):
-            msg = "Столик недоступен: найдено пересекающееся бронирование."
+            msg = "Стол забронирован или недоступен для бронирования"
             raise ValueError(msg)
 
         data = asdict(booking)
         data.pop("id", None)
+        data.pop("created_at", None)
+        data.pop("updated_at", None)
         return self.db.insert("bookings", data)
 
     def update_booking(self, booking_id: int, updates: dict[str, Any]) -> int:
@@ -268,7 +305,10 @@ class Data:
         Returns:
             int: Количество обновленных строк.
         """
-        return self.db.update("bookings", updates, "id = %s", (booking_id,))
+        payload = dict(updates)
+        payload.pop("created_at", None)
+        payload["updated_at"] = datetime.now()
+        return self.db.update("bookings", payload, "id = %s", (booking_id,))
 
     def delete_booking(self, booking_id: int) -> int:
         """
