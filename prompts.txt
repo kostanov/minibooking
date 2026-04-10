@@ -1,0 +1,19 @@
+1. Создание моделей.
+
+В каталоге models создай модели для учебной минисистемы бронирования столиков в ресторане:
+- в файле user.py создай класс User с атрибутами id, first_name, last_name, phone, 
+email, password, role, status;
+- в файле table.py создай класс Table с атрибутами id, table_number, location,
+status, capacity, has_window_view;
+- в файле booking.py создай класс Booking с атрибутами id, user_id, table_id, 
+booking_date, start_time, end_time, guest_count, created_at, updated_at.
+
+Для пользователей создай классы-перечисления статусов и ролей:
+- в файле user.py создай класс UserStatus с атрибутами ACTIVE, INACTIVE, BLOCKED, DELETED;
+- в файле user.py создай класс UserRole с атрибутами ADMIN, MANAGER, GUEST.
+
+Для столиков создай классы-перечисления статусов и расположений:
+- в файле table.py создай класс TableStatus с атрибутами ACTIVE, OCCUPPIED, RESERVED,
+CLEANING, OUT_OF_ORDER;
+- в файле table.py создай класс TableLocation с атрибутами MAIN_HALL, TERRACE, VIP_ROOM,
+BAR_AREA, PRIVATE_ROOM. 
