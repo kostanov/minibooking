@@ -16,4 +16,17 @@ booking_date, start_time, end_time, guest_count, created_at, updated_at.
 - в файле table.py создай класс TableStatus с атрибутами ACTIVE, OCCUPPIED, RESERVED,
 CLEANING, OUT_OF_ORDER;
 - в файле table.py создай класс TableLocation с атрибутами MAIN_HALL, TERRACE, VIP_ROOM,
-BAR_AREA, PRIVATE_ROOM. 
+BAR_AREA, PRIVATE_ROOM.
+
+2. Создание контроллеров.
+
+В @backend.py создай класс Data (синглтон) для моделей из @models , 
+имеющий:
+- методы для создания в базе данных PostgreSQL соответствующих таблиц, 
+если они не существуют;
+- методы для добавления, удаления и изменения данных в таблицах;
+- методы для получения данных из таблиц;
+- метод check_table_availability с запретом пересекающихся бронирований 
+по одному столу.
+Каждый метод должен иметь аннотации типов, а также докстринг с аргументами 
+и возвращаемым значением.
